@@ -1,0 +1,5 @@
+.venv/
+__pycache__/
+
+# mediapipe file is downloaded if not present from url
+*.task
