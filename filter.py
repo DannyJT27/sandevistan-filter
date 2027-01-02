@@ -1,6 +1,7 @@
 import cv2
 import colorsys
 import numpy as np
+import math
 
 from body import BodyDetector
 from keypress import right_shift_held
@@ -27,12 +28,29 @@ FADE_COUNT = 5              # snapshots that fade out at the end; 0 turns fading
 
 SAMPLE_EVERY = 2            # take a snapshot every N frames, reduce if lagging
 
+SLIDE_DIRECTION = 180      # degrees: 0 right, 90 up, 180 left, 270 down
+SLIDE_SPEED = 30.0          # pixels per frame; 0 keeps afterimages still
+
 class Trail:
     def __init__(self, shape):
         self.shape = shape
         self.pixels = np.zeros(shape, np.uint8)
         self.age = np.full(shape[:2], AFTERIMAGE_COUNT, np.uint8)  # all empty
         self.frames_seen = 0
+
+    def slide(self):
+        angle = math.radians(SLIDE_DIRECTION)
+        n = self.frames_seen
+        dx, dy = (
+            round(n * v) - round((n - 1) * v)
+            for v in (SLIDE_SPEED * math.cos(angle), -SLIDE_SPEED * math.sin(angle))
+        )
+        if dx == 0 and dy == 0:
+            return
+        shift = np.float32([[1, 0, dx], [0, 1, dy]])
+        size = (self.shape[1], self.shape[0])
+        self.pixels = cv2.warpAffine(self.pixels, shift, size, flags=cv2.INTER_NEAREST)
+        self.age = cv2.warpAffine(self.age, shift, size, flags=cv2.INTER_NEAREST, borderValue=AFTERIMAGE_COUNT)
 
     def draw(self, canvas):
         remaining = AFTERIMAGE_COUNT - np.arange(256, dtype=np.float32) # check for opacity dec
@@ -112,6 +130,8 @@ def apply_filter(frame: np.ndarray) -> np.ndarray:
 
     # layers from back to front: tinted background, afterimages, live people.
     scene = grade_background(frame)
+    if SLIDE_SPEED > 0: 
+        _trail.slide()
     _trail.draw(scene)
     output = cv2.blendLinear(frame, scene, alpha, 1 - alpha)
 
